@@ -7,7 +7,7 @@ The mod compiles the [MikanXR Unity package](https://github.com/MikanXR/MikanXR_
 ## Layout
 
 - `Assets/MikanXR/`: the mod folder. Everything in it is compiled from source into the `.warudo` file.
-	- `Plugin/`: the Warudo side (the plugin, the MikanXR and stage anchor assets, the nodes, the settings provider and the shader source)
+	- `Plugin/`: the Warudo side (the plugin, the MikanXR and stage anchor assets, the nodes, the settings provider, the avatar tracker and the shader source)
 	- `Runtime/` and `Shaders/`: the package's runtime and shaders, copied by `SyncMikanRuntime.bat` and gitignored
 - `Assets/HostAssemblies/`: Warudo assemblies the mod compiles against but does not ship, copied by `CopyHostAssemblies.bat` (gitignored). The mod references `Klak.Spout.Runtime` at compile time and binds to the copy Warudo already loads.
 - `Assets/Editor/ModBatchBuild.cs`: the command line entry point for Warudo > Build Mod
@@ -84,6 +84,23 @@ The client works in both of Warudo's render pipelines. Switching the pipeline re
 - A character loaded before the switch keeps materials built for the built-in pipeline, which URP does not draw, in Warudo's own view as well. Load the character again after switching.
 - The URP form of the shadow catcher lives in `Assets/MikanXR/ShadersURP`. Its pass carries no LightMode tag: the mod project builds under the built-in pipeline, whose shader stripping removes every pass tagged for a scriptable pipeline.
 
+## Recording
+
+When the editor records a take, the mod adds each character's performance to it, and the MikanXR_Blender add-on rebuilds the character in the shot. Nothing is set up in Warudo: every character of the open scene records while the MikanXR asset is connected. The Unity package's README describes what a recording holds and how it runs.
+
+- What records: each character's bones and blend shapes, sampled each time the Mikan camera of the shot renders, and the character's place in that camera's stage. A character is named by its asset name.
+- Which characters: every enabled Character asset. A character that is disabled, removed, or loading another model leaves the recording, and one that appears joins it within half a second.
+- The model: a character picked from Warudo's Characters folder as a `.vrm` file sends that file with the take. Its source reads `character://data/Characters/<file>.vrm`, which is `Warudo_Data\StreamingAssets\Characters\<file>.vrm`.
+
+The mod puts the package's `MikanRecordableAvatar` on the character's main transform, the object UniVRM made as the model's root, which Warudo names `Root`. The transforms under it are the model's own nodes, and the two objects Warudo puts above it (`Character Parent` and `Character Root`) carry the character's placement and scale.
+
+Limits:
+
+- A character mod (`.warudo`) and a workshop character have no model file a renderer can read. Their poses record, and the add-on skips them.
+- Warudo loads a VRM 1.0 file whose bones are rotated at rest through a copy it normalizes first. The recorded bones are then the copy's, while the file sent with the take is the original. This case has not been checked in Blender.
+- The model file is read whole into memory when the character loads, to take its hash, and again when a recording uploads.
+- The log line `[MikanXR] character '<name>' records ...` in `Player.log` names the joint count and the model path of each character.
+
 ## Automation
 
 `Tools/Automation` is a loopback TCP command channel inside Warudo, run from Warudo's Playground, for testing the mod without driving Warudo's UI by hand. It reads and writes any field, creates and edits assets and blueprints, presses their buttons, saves the scene, switches the render pipeline and takes screenshots. Anything that can reach the port controls Warudo, so do not leave it installed in a Warudo you stream with.
@@ -97,6 +114,6 @@ python Tools\Automation\warudo_automate.py "app info" "warudo asset create Mikan
 
 ## Mod restrictions
 
-The mod tools check the compiled mod at export against `ModToolsSecurityRestrictions.asset`: no `System.IO`, `System.Reflection`, `System.Runtime.InteropServices` or P/Invoke. The check is by IL member reference, so it also rejects members declared on reflection types even when called through `System.Type`, such as `typeof(T).Name`. MikanXR_Unity's edit mode test holds the package runtime to these rules. Warudo 0.15.1 loads mods built with the 0.15.2 tools.
+The mod tools check the compiled mod at export against `ModToolsSecurityRestrictions.asset`: no `System.IO`, `System.Reflection`, `System.Runtime.InteropServices` or P/Invoke. The check is by IL member reference, so it also rejects members declared on reflection types even when called through `System.Type`, such as `typeof(T).Name`. MikanXR_Unity's edit mode test holds the package runtime to these rules. `System.Security.Cryptography` and `UnityEngine.Networking` pass the check, and a `UnityWebRequest` to a `file://` address reads a file at run time, which is how the mod hashes and uploads a character's model. Warudo 0.15.1 loads mods built with the 0.15.2 tools, which only works for members both versions have: the mod compiles against the 0.15.2 sources, so `CharacterAsset.GameObjectLoaded`, which 0.15.1 lacks, stays unused.
 
 Mods cannot ship DLLs, asmdefs, ScriptableObjects or Resources folders. The mod loads its shaders by path through `ModHost.Assets`, and the KlakSpout resources come from Warudo's own copy.
