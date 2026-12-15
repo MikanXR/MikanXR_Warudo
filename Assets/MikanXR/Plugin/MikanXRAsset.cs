@@ -152,6 +152,7 @@ namespace MikanXR.Warudo
 		private readonly List<Light> _hiddenLights = new List<Light>();
 		private RenderingPipeline _clientPipeline;
 		private MikanUrpRenderPath _urpRenderPath;
+		private readonly MikanWarudoAvatarTracker _avatarTracker = new MikanWarudoAvatarTracker();
 
 		protected override GameObject CreateGameObject()
 		{
@@ -182,6 +183,7 @@ namespace MikanXR.Warudo
 		protected override void OnDestroy()
 		{
 			StopClient();
+			_avatarTracker.Clear();
 			base.OnDestroy();
 		}
 
@@ -199,6 +201,7 @@ namespace MikanXR.Warudo
 			{
 				_nextStatusTime = Time.unscaledTime + k_statusIntervalSeconds;
 				RefreshStatus();
+				_avatarTracker.Sweep();
 			}
 		}
 
@@ -379,6 +382,8 @@ namespace MikanXR.Warudo
 		// after, within the frame, so Warudo's own view never sees the change
 		private void OnCameraRenderStarting(MikanCameraObject camera)
 		{
+			_avatarTracker.RemoveStrays();
+
 			if (!HideWarudoDirectionalLights || Context.OpenedScene == null)
 			{
 				return;
